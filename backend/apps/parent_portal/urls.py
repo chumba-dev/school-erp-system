@@ -1,10 +1,17 @@
-from django.urls import path, include
-from rest_framework.routers import DefaultRouter
-from .views import ParentPortalViewSet
-
-router = DefaultRouter()
-router.register(r'', ParentPortalViewSet, basename='parent')
+from django.urls import path
+from .views import (
+    ParentProfileView, MyChildrenView, ParentResultsView,
+    ParentTimetableView, ParentFeeStatementView, ParentPaymentInitView,
+    ParentNotificationsView, ParentNotificationReadView
+)
 
 urlpatterns = [
-    path('', include(router.urls)),
+    path('profile/', ParentProfileView.as_view(), name='parent-profile'),
+    path('my-children/', MyChildrenView.as_view(), name='parent-children'),
+    path('results/', ParentResultsView.as_view(), name='parent-results'),
+    path('timetable/', ParentTimetableView.as_view(), name='parent-timetable'),
+    path('fee-statement/', ParentFeeStatementView.as_view(), name='parent-fee-statement'),
+    path('payments/stk-push/', ParentPaymentInitView.as_view(), name='parent-payment-init'),
+    path('notifications/', ParentNotificationsView.as_view(), name='parent-notifications'),
+    path('notifications/<int:pk>/read/', ParentNotificationReadView.as_view(), name='parent-notification-read'),
 ]
