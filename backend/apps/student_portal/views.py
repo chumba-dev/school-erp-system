@@ -7,7 +7,13 @@ from apps.accounts.permissions import IsStudent
 from apps.core.models import Student
 from apps.exams.models import ExamResult
 from apps.timetable.models import TimetableEntry
-from .serializers import StudentProfileSerializer, ResultSerializer, TimetableEntrySerializer
+from apps.teacher_portal.models import Attendance
+from .serializers import (
+    StudentProfileSerializer,
+    ResultSerializer,
+    TimetableEntrySerializer,
+    AttendanceSerializer,
+)
 
 # ---------- Profile ----------
 class StudentProfileView(generics.RetrieveUpdateAPIView):
@@ -64,12 +70,14 @@ class StudentMaterialsView(generics.ListAPIView):
     def get(self, request):
         return Response({'message': 'Learning materials will be available once LMS is integrated'}, status=200)
 
-# ---------- Attendance (stub) ----------
+# ---------- Attendance ----------
 class StudentAttendanceView(generics.ListAPIView):
+    serializer_class = AttendanceSerializer
     permission_classes = [IsStudent]
 
-    def get(self, request):
-        return Response({'message': 'Attendance tracking will be available once implemented'}, status=200)
+    def get_queryset(self):
+        student = self.request.user.student_profile
+        return Attendance.objects.filter(student=student).select_related('school', 'class_obj', 'stream', 'recorded_by')
 
 # ---------- Notifications (stub) ----------
 class StudentNotificationsView(generics.ListAPIView):

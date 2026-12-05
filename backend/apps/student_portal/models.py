@@ -1,3 +1,1 @@
-from django.db import models
-
-# Create your models here.
+# Notifications are managed by the centralized apps.notifications module.

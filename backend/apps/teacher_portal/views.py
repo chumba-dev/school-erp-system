@@ -4,6 +4,7 @@ from rest_framework import viewsets, permissions, status
 from rest_framework.decorators import action
 from rest_framework.response import Response
 from django.db.models import Q
+from django.utils import timezone
 from django.shortcuts import get_object_or_404
 from apps.common.mixins import SchoolFilterMixin
 from apps.accounts.permissions import IsTeacher, IsAdmin, IsPrincipal
@@ -52,7 +53,10 @@ class AttendanceViewSet(SchoolFilterMixin, viewsets.ModelViewSet):
         return qs
 
     def perform_create(self, serializer):
-        serializer.save(recorded_by=self.request.user.staff_profile, school=self.request.school)
+        attendance = serializer.save(recorded_by=self.request.user.staff_profile, school=self.request.school)
+        if attendance.status == 'absent':
+            from apps.notifications.triggers import notify_attendance_absent
+            notify_attendance_absent(attendance)
 
 # ---------- Marks (using ExamResult) ----------
 class MarksViewSet(SchoolFilterMixin, viewsets.ModelViewSet):
@@ -91,7 +95,9 @@ class AssignmentViewSet(SchoolFilterMixin, viewsets.ModelViewSet):
         return qs
 
     def perform_create(self, serializer):
-        serializer.save(created_by=self.request.user.staff_profile, school=self.request.school)
+        assignment = serializer.save(created_by=self.request.user.staff_profile, school=self.request.school)
+        from apps.notifications.triggers import notify_assignment_posted
+        notify_assignment_posted(assignment)
 
 # ---------- Assignment Submission (for teachers to view and grade) ----------
 class AssignmentSubmissionViewSet(SchoolFilterMixin, viewsets.ModelViewSet):

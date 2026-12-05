@@ -3,6 +3,14 @@ from apps.core.models import Student
 from apps.accounts.models import User
 from apps.exams.models import ExamResult
 from apps.timetable.models import TimetableEntry
+from apps.teacher_portal.models import Attendance
+
+
+class AttendanceSerializer(serializers.ModelSerializer):
+    class Meta:
+        model = Attendance
+        fields = ['id', 'date', 'status', 'remarks', 'class_obj', 'stream']
+        read_only_fields = ['id']
 
 class StudentProfileSerializer(serializers.ModelSerializer):
     class Meta:

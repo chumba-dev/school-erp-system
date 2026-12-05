@@ -53,6 +53,11 @@ INSTALLED_APPS = [
     'django_filters',  # for filtering in DRF
     'apps.reporting',  # for reporting and analytics
     'apps.exams',  # for exam management
+    'apps.timetable',
+    'apps.student_portal',
+    'apps.parent_portal',
+    'apps.teacher_portal',
+    'apps.notifications',
 ]
 
 MIDDLEWARE = [
