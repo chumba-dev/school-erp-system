@@ -129,6 +129,9 @@ class PaymentViewSet(SchoolFilterMixin, viewsets.ModelViewSet):
         if not serializer.validated_data.get('transaction_reference'):
             serializer.validated_data['transaction_reference'] = str(uuid.uuid4())[:8].upper()
         payment = serializer.save(recorded_by=self.request.user.staff_profile)
+        if payment.status == 'completed':
+            from apps.notifications.triggers import notify_payment_completed
+            notify_payment_completed(payment)
 
         student = payment.student
         invoices = FeeInvoice.objects.filter(student=student, status__in=['sent', 'partially_paid'])

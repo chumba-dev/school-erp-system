@@ -54,6 +54,8 @@ class ExamViewSet(SchoolFilterMixin, viewsets.ModelViewSet):
             return Response({'error': 'Only draft exams can be published'}, status=400)
         exam.status = 'published'
         exam.save()
+        from apps.notifications.triggers import notify_exam_published
+        notify_exam_published(exam)
         return Response({'status': 'published'})
 
     @action(detail=True, methods=['post'], permission_classes=[IsAdmin | IsPrincipal])
