@@ -23,3 +23,7 @@ class IsParent(permissions.BasePermission):
 class IsStaffOrAdmin(permissions.BasePermission):
     def has_permission(self, request, view):
         return request.user.is_authenticated and request.user.role in ['bursar', 'admin', 'principal', 'teacher']
+    
+class IsStudent(permissions.BasePermission):
+    def has_permission(self, request, view):
+        return request.user.is_authenticated and request.user.role == 'student'

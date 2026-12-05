@@ -1,8 +1,10 @@
 from rest_framework import serializers
 from apps.core.models import Student
-from apps.accounts.models import User
 from apps.exams.models import ExamResult
 from apps.timetable.models import TimetableEntry
+from apps.teacher_portal.models import Attendance
+from .models import Notification
+from apps.teacher_portal.serializers import AttendanceSerializer
 
 class StudentProfileSerializer(serializers.ModelSerializer):
     class Meta:
@@ -29,3 +31,10 @@ class TimetableEntrySerializer(serializers.ModelSerializer):
     class Meta:
         model = TimetableEntry
         fields = ['day', 'period', 'subject', 'teacher', 'room']
+
+
+class NotificationSerializer(serializers.ModelSerializer):
+    class Meta:
+        model = Notification
+        fields = ['id', 'title', 'message', 'audience', 'is_read', 'created_at']
+        read_only_fields = ['id', 'created_at']

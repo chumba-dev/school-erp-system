@@ -15,6 +15,6 @@ urlpatterns = [
     path('exams/', include('apps.exams.urls')),
     path('timetable/', include('apps.timetable.urls')),
     #path('parent/', include('apps.parent_portal.urls')),
-    path('student/', include('apps.student_portal.urls')),
+    path('students/', include('apps.student_portal.urls')),
     path('teacher/', include('apps.teacher_portal.urls')),
 ]
