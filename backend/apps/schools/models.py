@@ -15,6 +15,7 @@ class School(BaseModel):
     subscription_expiry = models.DateField(null=True, blank=True)
     # Use string reference to avoid circular import
     created_by = models.ForeignKey('core.Staff', on_delete=models.SET_NULL, null=True, blank=True, related_name='created_schools')
+    registration_creation_reason = models.TextField(blank=True)
 
     def __str__(self):
         return self.name

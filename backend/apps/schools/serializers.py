@@ -5,4 +5,4 @@ class SchoolSerializer(serializers.ModelSerializer):
     class Meta:
         model = School
         fields = '__all__'
-        read_only_fields = ('id', 'created_at', 'updated_at', 'subdomain', 'created_by')
+        read_only_fields = ('id', 'created_at', 'updated_at', 'subdomain', 'created_by', 'registration_creation_reason')

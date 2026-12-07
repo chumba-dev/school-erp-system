@@ -25,10 +25,11 @@ class AssignmentSerializer(serializers.ModelSerializer):
 
 class AssignmentSubmissionSerializer(serializers.ModelSerializer):
     student_name = serializers.CharField(source='student.first_name', read_only=True)
+
     class Meta:
         model = AssignmentSubmission
         fields = '__all__'
-        read_only_fields = ('id', 'submitted_at', 'school')
+        read_only_fields = ('id', 'submitted_at', 'assignment', 'student', 'file')
 
 # ---- Material ----
 class MaterialSerializer(serializers.ModelSerializer):

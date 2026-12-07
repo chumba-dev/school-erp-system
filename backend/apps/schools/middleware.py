@@ -15,11 +15,18 @@ class SchoolMiddleware(MiddlewareMixin):
         if school_id:
             try:
                 school = School.objects.get(id=school_id, is_active=True)
+                user = getattr(request, 'user', None)
+                if user is not None and user.is_authenticated and user.school_id and user.school_id != school.id:
+                    request.school = None
+                    _thread_local.school = None
+                    return
                 request.school = school
                 _thread_local.school = school
                 return
-            except School.DoesNotExist:
-                pass
+            except (School.DoesNotExist, ValueError):
+                request.school = None
+                _thread_local.school = None
+                return
 
         # 2. Then check subdomain
         host = request.get_host()
