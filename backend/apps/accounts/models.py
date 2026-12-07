@@ -25,6 +25,7 @@ class User(AbstractUser, BaseModel):
         ('principal', 'Principal'),
         ('teacher', 'Teacher'),
         ('parent', 'Parent'),
+        ('platform_admin', 'Platform Admin'),
     ]
     # Add to User model
     school = models.ForeignKey('schools.School', on_delete=models.CASCADE, related_name='users', null=True, blank=True)

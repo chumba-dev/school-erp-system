@@ -6,4 +6,4 @@ class AuditConfig(AppConfig):
 
     def ready(self):
         import apps.audit.signals
-        print("✅ Audit signals loaded")
+        print("[OK] Audit signals loaded")

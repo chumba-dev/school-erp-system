@@ -10,13 +10,48 @@ from django.utils.http import urlsafe_base64_encode, urlsafe_base64_decode
 from django.utils.encoding import force_bytes, force_str
 from django.core.mail import send_mail
 from django.conf import settings
-from rest_framework.permissions import AllowAny
+from rest_framework.permissions import AllowAny, IsAuthenticated
+from rest_framework.decorators import api_view, permission_classes
+from .serializers import PrincipalOnboardingSerializer, StaffOnboardingSerializer
+from apps.accounts.permissions import IsPrincipal, IsPlatformAdmin
+from apps.schools.models import School
+from rest_framework import serializers
+from django.db import transaction
 
 # Registration view
 class RegisterView(generics.CreateAPIView):
     queryset = User.objects.all()
     serializer_class = RegisterSerializer
     permission_classes = [permissions.AllowAny]
+
+
+class PrincipalOnboardingView(generics.GenericAPIView):
+    serializer_class = PrincipalOnboardingSerializer
+    permission_classes = [AllowAny]
+
+    def post(self, request):
+        serializer = self.get_serializer(data=request.data)
+        serializer.is_valid(raise_exception=True)
+        principal = serializer.save()
+        refresh = RefreshToken.for_user(principal)
+        return Response({
+            'user': UserSerializer(principal).data,
+            'school': {'id': str(principal.school_id), 'name': principal.school.name},
+            'tokens': {'refresh': str(refresh), 'access': str(refresh.access_token)},
+        }, status=status.HTTP_201_CREATED)
+
+
+class StaffOnboardingView(generics.GenericAPIView):
+    serializer_class = StaffOnboardingSerializer
+    permission_classes = [IsAuthenticated, IsPrincipal]
+
+    def post(self, request):
+        if not request.user.school_id or not request.user.staff_profile_id:
+            return Response({'detail': 'Principal must have a school and staff profile.'}, status=400)
+        serializer = self.get_serializer(data=request.data)
+        serializer.is_valid(raise_exception=True)
+        user = serializer.save()
+        return Response(UserSerializer(user).data, status=status.HTTP_201_CREATED)
 
 # Login view
 class LoginView(generics.GenericAPIView):

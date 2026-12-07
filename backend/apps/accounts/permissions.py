@@ -6,7 +6,11 @@ class IsBursar(permissions.BasePermission):
 
 class IsAdmin(permissions.BasePermission):
     def has_permission(self, request, view):
-        return request.user.is_authenticated and request.user.role == 'admin'
+        return request.user.is_authenticated and request.user.role == 'admin' and request.user.school_id is not None
+
+class IsPlatformAdmin(permissions.BasePermission):
+    def has_permission(self, request, view):
+        return request.user.is_authenticated and request.user.is_superuser
 
 class IsPrincipal(permissions.BasePermission):
     def has_permission(self, request, view):

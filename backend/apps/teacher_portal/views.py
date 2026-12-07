@@ -100,18 +100,28 @@ class AssignmentViewSet(SchoolFilterMixin, viewsets.ModelViewSet):
         notify_assignment_posted(assignment)
 
 # ---------- Assignment Submission (for teachers to view and grade) ----------
-class AssignmentSubmissionViewSet(SchoolFilterMixin, viewsets.ModelViewSet):
-    queryset = AssignmentSubmission.objects.all()
+class AssignmentSubmissionViewSet(viewsets.ModelViewSet):
+    queryset = AssignmentSubmission.objects.select_related(
+        'assignment', 'assignment__school', 'assignment__created_by', 'student'
+    )
     serializer_class = AssignmentSubmissionSerializer
     permission_classes = [IsTeacher]
+    # Submissions are created by students. Teachers may review and grade them,
+    # but must not create, delete, or move a submission to another student/task.
+    http_method_names = ['get', 'put', 'patch', 'head', 'options']
 
     def get_queryset(self):
-        qs = super().get_queryset()
         user = self.request.user
-        if user.role == 'teacher':
-            # Only submissions for assignments the teacher created
-            qs = qs.filter(assignment__created_by=user.staff_profile)
-        return qs
+        school = getattr(self.request, 'school', None) or getattr(user, 'school', None)
+        if school is None or user.staff_profile_id is None:
+            return AssignmentSubmission.objects.none()
+
+        # AssignmentSubmission has no direct school FK; enforce tenant scope
+        # through its assignment, and retain teacher ownership restrictions.
+        return self.queryset.filter(
+            assignment__school=school,
+            assignment__created_by_id=user.staff_profile_id,
+        )
 
 # ---------- Material ViewSet ----------
 class MaterialViewSet(SchoolFilterMixin, viewsets.ModelViewSet):
