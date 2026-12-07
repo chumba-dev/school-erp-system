@@ -15,21 +15,35 @@ from apps.core.models import Student, Staff
 from .utils import generate_pdf_report, generate_excel_report, generate_csv_report
 
 
-# ---------- Helper to format decimal ----------
+# ---------- Helpers ----------
 def fmt_decimal(d):
     return str(d) if d is not None else '0.00'
+
+
+def get_report_school(request):
+    """Return the authenticated user's school, rejecting unsafe tenant context."""
+    school_id = getattr(request.user, 'school_id', None)
+    if not school_id:
+        return None, Response({'detail': 'A school assignment is required.'}, status=status.HTTP_403_FORBIDDEN)
+    request_school = getattr(request, 'school', None)
+    if request_school is not None and request_school.pk != school_id:
+        return None, Response({'detail': 'The requested school does not match your account.'}, status=status.HTTP_403_FORBIDDEN)
+    return school_id, None
 
 # ---------- 1. Fee Collection Report ----------
 class FeeCollectionReportView(APIView):
     permission_classes = [IsBursar | IsAdmin]
 
     def get(self, request):
+        school_id, error = get_report_school(request)
+        if error:
+            return error
         date_from = request.query_params.get('date_from')
         date_to = request.query_params.get('date_to')
         #format_type = request.query_params.get('format', 'json')
         export_type = request.query_params.get('export', 'json')
 
-        qs = Payment.objects.filter(status='completed')
+        qs = Payment.objects.filter(school_id=school_id, status='completed')
         if date_from:
             qs = qs.filter(payment_date__date__gte=date_from)
         if date_to:
@@ -68,12 +82,15 @@ class OutstandingBalancesReportView(APIView):
     permission_classes = [IsBursar | IsAdmin]
 
     def get(self, request):
+        school_id, error = get_report_school(request)
+        if error:
+            return error
         export_type = request.query_params.get('export', 'json')
-        students = Student.objects.filter(enrollment_status='Active')
+        students = Student.objects.filter(school_id=school_id, enrollment_status='Active')
         data = []
         for s in students:
-            total_invoiced = FeeInvoice.objects.filter(student=s).aggregate(total=Sum('total_amount'))['total'] or Decimal('0.00')
-            total_paid = Payment.objects.filter(student=s, status='completed').aggregate(total=Sum('amount'))['total'] or Decimal('0.00')
+            total_invoiced = FeeInvoice.objects.filter(student=s, school_id=school_id).aggregate(total=Sum('total_amount'))['total'] or Decimal('0.00')
+            total_paid = Payment.objects.filter(student=s, school_id=school_id, status='completed').aggregate(total=Sum('amount'))['total'] or Decimal('0.00')
             balance = total_invoiced - total_paid
             if balance > 0:
                 data.append([
@@ -97,12 +114,15 @@ class InvoiceReportView(APIView):
     permission_classes = [IsBursar | IsAdmin]
 
     def get(self, request):
+        school_id, error = get_report_school(request)
+        if error:
+            return error
         status_filter = request.query_params.get('status')
         date_from = request.query_params.get('date_from')
         date_to = request.query_params.get('date_to')
         export_type = request.query_params.get('export', 'json')
 
-        qs = FeeInvoice.objects.all()
+        qs = FeeInvoice.objects.filter(school_id=school_id)
         if status_filter:
             qs = qs.filter(status=status_filter)
         if date_from:
@@ -138,12 +158,15 @@ class ExpenseReportView(APIView):
     permission_classes = [IsBursar | IsAdmin]
 
     def get(self, request):
+        school_id, error = get_report_school(request)
+        if error:
+            return error
         category = request.query_params.get('category')
         date_from = request.query_params.get('date_from')
         date_to = request.query_params.get('date_to')
         export_type = request.query_params.get('export', 'json')
 
-        qs = Expense.objects.filter(status='paid')
+        qs = Expense.objects.filter(school_id=school_id, status='paid')
         if category:
             qs = qs.filter(category_id=category)
         if date_from:
@@ -179,12 +202,15 @@ class RevenueVsExpenditureReportView(APIView):
     permission_classes = [IsBursar | IsAdmin]
 
     def get(self, request):
+        school_id, error = get_report_school(request)
+        if error:
+            return error
         date_from = request.query_params.get('date_from')
         date_to = request.query_params.get('date_to')
         export_type = request.query_params.get('export', 'json')
 
         # Revenue from payments
-        rev_qs = Payment.objects.filter(status='completed')
+        rev_qs = Payment.objects.filter(school_id=school_id, status='completed')
         if date_from:
             rev_qs = rev_qs.filter(payment_date__date__gte=date_from)
         if date_to:
@@ -192,19 +218,29 @@ class RevenueVsExpenditureReportView(APIView):
         revenue = rev_qs.aggregate(total=Sum('amount'))['total'] or Decimal('0.00')
 
         # Expenditure from expenses (paid) + payroll (completed runs)
-        exp_qs = Expense.objects.filter(status='paid')
+        exp_qs = Expense.objects.filter(school_id=school_id, status='paid')
         if date_from:
             exp_qs = exp_qs.filter(expense_date__gte=date_from)
         if date_to:
             exp_qs = exp_qs.filter(expense_date__lte=date_to)
         expense_total = exp_qs.aggregate(total=Sum('amount'))['total'] or Decimal('0.00')
 
-        payroll_qs = PayrollEntry.objects.filter(payment_status='completed', payroll_run__paid_at__isnull=False)
+        payroll_qs = PayrollEntry.objects.filter(payment_status='completed', payroll_run__school_id=school_id, staff__school_id=school_id, payroll_run__paid_at__isnull=False)
         if date_from:
             payroll_qs = payroll_qs.filter(payroll_run__paid_at__date__gte=date_from)
         if date_to:
             payroll_qs = payroll_qs.filter(payroll_run__paid_at__date__lte=date_to)
-        payroll_total = payroll_qs.aggregate(total=Sum('net_pay'))['total'] or Decimal('0.00')
+        payroll_total = payroll_qs.aggregate(
+            total=Sum(
+                F('gross_salary')
+                - F('paye_tax')
+                - F('nhif_deduction')
+                - F('nssf_deduction')
+                - F('shaf_deduction')
+                - F('housing_levy')
+                - F('other_deductions')
+            )
+        )['total'] or Decimal('0.00')
 
         expenditure = expense_total + payroll_total
         net = revenue - expenditure
@@ -249,9 +285,12 @@ class MonthlyPayrollSummaryView(APIView):
     permission_classes = [IsBursar | IsAdmin]
 
     def get(self, request):
+        school_id, error = get_report_school(request)
+        if error:
+            return error
         year = request.query_params.get('year')
         export_type = request.query_params.get('export', 'json')
-        qs = PayrollRun.objects.filter(status='paid')
+        qs = PayrollRun.objects.filter(school_id=school_id, status='paid')
         if year:
             qs = qs.filter(academic_year__year=year)
         data = []
@@ -278,9 +317,12 @@ class PayrollByDepartmentView(APIView):
     permission_classes = [IsBursar | IsAdmin]
 
     def get(self, request):
+        school_id, error = get_report_school(request)
+        if error:
+            return error
         year = request.query_params.get('year')
         export_type = request.query_params.get('export', 'json')
-        qs = PayrollEntry.objects.filter(payment_status='completed')
+        qs = PayrollEntry.objects.filter(payment_status='completed', payroll_run__school_id=school_id, staff__school_id=school_id)
         if year:
             qs = qs.filter(payroll_run__academic_year__year=year)
         dept_totals = {}
@@ -304,9 +346,12 @@ class StatutoryDeductionsReportView(APIView):
     permission_classes = [IsBursar | IsAdmin]
 
     def get(self, request):
+        school_id, error = get_report_school(request)
+        if error:
+            return error
         year = request.query_params.get('year')
         export_type = request.query_params.get('export', 'json')
-        qs = PayrollEntry.objects.filter(payment_status='completed')
+        qs = PayrollEntry.objects.filter(payment_status='completed', payroll_run__school_id=school_id, staff__school_id=school_id)
         if year:
             qs = qs.filter(payroll_run__academic_year__year=year)
         totals = qs.aggregate(
@@ -339,11 +384,14 @@ class BudgetSummaryReportView(APIView):
     permission_classes = [IsBursar | IsAdmin]
 
     def get(self, request):
+        school_id, error = get_report_school(request)
+        if error:
+            return error
         period_id = request.query_params.get('budget_period')
         export_type = request.query_params.get('export', 'json')
-        qs = BudgetLineItem.objects.all()
+        qs = BudgetLineItem.objects.filter(school_id=school_id, budget_period__school_id=school_id)
         if period_id:
-            qs = qs.filter(budget_period_id=period_id)
+            qs = qs.filter(budget_period_id=period_id, budget_period__school_id=school_id)
         rev_planned = qs.filter(category__type='revenue').aggregate(total=Sum('planned_amount'))['total'] or Decimal('0.00')
         rev_actual = qs.filter(category__type='revenue').aggregate(total=Sum('actual_amount'))['total'] or Decimal('0.00')
         exp_planned = qs.filter(category__type='expenditure').aggregate(total=Sum('planned_amount'))['total'] or Decimal('0.00')
@@ -369,12 +417,15 @@ class StudentBalancesView(APIView):
     permission_classes = [IsBursar | IsAdmin]
 
     def get(self, request):
+        school_id, error = get_report_school(request)
+        if error:
+            return error
         export_type = request.query_params.get('export', 'json')
-        students = Student.objects.filter(enrollment_status='Active')
+        students = Student.objects.filter(school_id=school_id, enrollment_status='Active')
         data = []
         for s in students:
-            total_invoiced = FeeInvoice.objects.filter(student=s).aggregate(total=Sum('total_amount'))['total'] or Decimal('0.00')
-            total_paid = Payment.objects.filter(student=s, status='completed').aggregate(total=Sum('amount'))['total'] or Decimal('0.00')
+            total_invoiced = FeeInvoice.objects.filter(student=s, school_id=school_id).aggregate(total=Sum('total_amount'))['total'] or Decimal('0.00')
+            total_paid = Payment.objects.filter(student=s, school_id=school_id, status='completed').aggregate(total=Sum('amount'))['total'] or Decimal('0.00')
             balance = total_invoiced - total_paid
             data.append([
                 s.admission_number,
@@ -397,12 +448,15 @@ class StudentsWithArrearsView(APIView):
     permission_classes = [IsBursar | IsAdmin]
 
     def get(self, request):
+        school_id, error = get_report_school(request)
+        if error:
+            return error
         export_type = request.query_params.get('export', 'json')
-        students = Student.objects.filter(enrollment_status='Active')
+        students = Student.objects.filter(school_id=school_id, enrollment_status='Active')
         data = []
         for s in students:
-            total_invoiced = FeeInvoice.objects.filter(student=s).aggregate(total=Sum('total_amount'))['total'] or Decimal('0.00')
-            total_paid = Payment.objects.filter(student=s, status='completed').aggregate(total=Sum('amount'))['total'] or Decimal('0.00')
+            total_invoiced = FeeInvoice.objects.filter(student=s, school_id=school_id).aggregate(total=Sum('total_amount'))['total'] or Decimal('0.00')
+            total_paid = Payment.objects.filter(student=s, school_id=school_id, status='completed').aggregate(total=Sum('amount'))['total'] or Decimal('0.00')
             balance = total_invoiced - total_paid
             if balance > 0:
                 data.append([
